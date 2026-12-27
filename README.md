@@ -6,7 +6,7 @@ A morning newspaper for a 6" Kobo running KOReader, built on your own server.
 Install with the KOReader App Store plugin, restart, then Tools > Daily Churn > Server address:
 `SERVER-IP:8098/TOKEN` (add a second address after a space, e.g. a Tailscale one).
 
-For the 8:00 wake-and-fetch, set Network > "Action when Wi-Fi is off" to "turn on".
+For the 6:00 wake-and-fetch, set Network > "Action when Wi-Fi is off" to "turn on".
 
 ## Server
 Needs Docker, python3, ffmpeg and a Playwright headless Chromium
@@ -17,6 +17,6 @@ Needs Docker, python3, ffmpeg and a Playwright headless Chromium
     .venv/bin/python build.py
     docker compose up -d
 
-Run `build.py` from cron each morning. Test: `.venv/bin/python test_build.py`.
+Run `build.py` from cron before 6:00 each morning. Test: `.venv/bin/python test_build.py`.
 
 Masthead font: UnifrakturMaguntia, SIL Open Font License (OFL.txt).

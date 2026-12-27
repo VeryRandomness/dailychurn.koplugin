@@ -1,8 +1,10 @@
 local DataStorage = require("datastorage")
 local Device = require("device")
+local DocSettings = require("docsettings")
 local InputDialog = require("ui/widget/inputdialog")
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
+local QRMessage = require("ui/widget/qrmessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local http = require("socket.http")
@@ -12,7 +14,7 @@ local ltn12 = require("ltn12")
 local socket = require("socket")
 local socketutil = require("socketutil")
 
-local HOUR = 8 -- when the Kobo wakes itself to fetch
+local HOUR = 6 -- when the Kobo wakes itself to fetch
 local dir = DataStorage:getDataDir() .. "/dailychurn"
 
 local function todayPath()
@@ -36,7 +38,7 @@ local function fetch()
     local part = dir .. "/download.part"
     for _, base in ipairs(servers()) do
         -- short timeouts: after an alarm wake there are only 30 seconds
-        socketutil:set_timeout(4, 15)
+        socketutil:set_timeout(5, 30)
         local ok, code = pcall(function()
             return socket.skip(1, http.request{
                 url = base .. path:match("[^/]+$"),
@@ -49,6 +51,11 @@ local function fetch()
         if f then f:close() end
         if ok and code == 200 and head == "%PDF-" then
             os.rename(part, path)
+            -- whole page on screen, so one tap turns it
+            local settings = DocSettings:open(path)
+            settings:saveSetting("zoom_mode", "page")
+            settings:saveSetting("kopt_page_scroll", 0)
+            settings:flush()
             -- keep a week
             local old = {}
             for name in lfs.dir(dir) do
@@ -66,7 +73,22 @@ end
 
 local function open()
     G_reader_settings:saveSetting("dailychurn_opened", os.date("%Y-%m-%d"))
-    require("apps/reader/readerui"):showReader(todayPath())
+    local ReaderUI = require("apps/reader/readerui")
+    local current = ReaderUI.instance
+    if current and current.document and current.document.file == todayPath() then return end
+    ReaderUI:showReader(todayPath())
+end
+
+-- redraws the sleep screen with the front page, leaving the user's sleep screen setting alone
+local function showFrontPage()
+    if not Device.screen_saver_mode then return end
+    local Screensaver = require("ui/screensaver")
+    local saved = G_reader_settings:readSetting("screensaver_type")
+    G_reader_settings:saveSetting("screensaver_type", "cover")
+    Screensaver:close_widget()
+    Screensaver:setup()
+    Screensaver:show()
+    G_reader_settings:saveSetting("screensaver_type", saved)
 end
 
 -- opens the paper the first time it is available each day
@@ -87,7 +109,15 @@ end
 
 alarm = function()
     -- needs Network > "Action when Wi-Fi is off" set to "turn on"
+    local wifi_was_off = not NetworkMgr:isWifiOn()
     NetworkMgr:goOnlineToRun(fetch)
+    -- a Kobo must not go back to sleep with Wi-Fi on
+    if wifi_was_off then NetworkMgr:disableWifi() end
+    if lfs.attributes(todayPath(), "mode") then
+        -- both finish well inside the 30 seconds before it sleeps again
+        UIManager:scheduleIn(1, open)
+        UIManager:scheduleIn(10, showFrontPage)
+    end
     -- tomorrow; the running task is removed by KOReader after this returns
     local t = os.date("*t")
     t.day, t.hour, t.min, t.sec = t.day + 1, HOUR, 0, 0
@@ -98,6 +128,14 @@ local DailyChurn = WidgetContainer:extend{ name = "dailychurn" }
 
 function DailyChurn:init()
     self.ui.menu:registerToMainMenu(self)
+    -- in the paper, tapping a headline goes straight to a QR code for the phone
+    local file = self.ui.document and self.ui.document.file
+    if file and file:sub(1, #dir + 1) == dir .. "/" and self.ui.link then
+        self.ui.link.onGoToExternalLink = function(_, url)
+            UIManager:show(QRMessage:new{ text = url })
+            return true
+        end
+    end
 end
 
 local function editServer()

@@ -27,21 +27,25 @@ def clip(s, n):
 
 
 def parse_feed(data):
-    """RSS 2.0 or Atom -> [{title, summary, image}]."""
+    """RSS 2.0 or Atom -> [{title, summary, image, link}]."""
     out = []
     for item in ET.fromstring(data).iter():
         if item.tag.split("}")[-1] not in ("item", "entry"):
             continue
-        f, image = {}, None
+        f, image, link = {}, None, ""
         for c in item:
             tag = c.tag.split("}")[-1]
+            if tag == "link" and c.get("rel", "alternate") == "alternate":
+                url = (c.get("href") or c.text or "").strip()
+                if url.startswith(("http://", "https://")):
+                    link = link or url
             f.setdefault(tag, c.text or "")
             if tag in ("content", "thumbnail", "enclosure") and c.get("url") and "audio" not in c.get("type", ""):
                 image = image or c.get("url")
         body = max((f.get(k, "") for k in ("encoded", "content", "description", "summary")), key=len)
         m = re.search(r"""<img[^>]+src=["'](https?://[^"']+)""", body)
         out.append({"title": plain(f.get("title")), "summary": plain(body),
-                    "image": image or (html.unescape(m[1]) if m else None)})
+                    "image": image or (html.unescape(m[1]) if m else None), "link": link})
     return [i for i in out if i["title"]]
 
 
@@ -50,10 +54,12 @@ def data_uri(url):
         data, kind = fetch(url, 20_000_000)
         if kind.startswith("image/"):
             # photos arrive at camera size; shrink to the page width
-            jpg = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", "scale='min(1000,iw)':-2,format=gray",
+            jpg = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", "scale='min(800,iw)':-2,format=yuvj420p",
                                   "-frames:v", "1", "-f", "mjpeg", "pipe:1"],
                                  input=data, capture_output=True, check=True, timeout=60).stdout
-            return "data:image/jpeg;base64," + base64.b64encode(jpg).decode()
+            # tracking pixels come out as a few hundred bytes
+            if len(jpg) > 3000:
+                return "data:image/jpeg;base64," + base64.b64encode(jpg).decode()
     except Exception as e:
         print("image skipped:", e, file=sys.stderr)
 
@@ -102,6 +108,19 @@ def attempt(what, fn, default=None):
         return default
 
 
+def headline(item, cls=""):
+    """Only the headline is a link: tapping elsewhere still turns the page."""
+    title = html.escape(item["title"])
+    if item["link"]:
+        title = f'<a href="{html.escape(item["link"])}">{title}</a>'
+    return f"<h2{cls}>{title}</h2>"
+
+
+def photo(item):
+    uri = item["image"] and data_uri(item["image"])
+    return f'<img src="{uri}">' if uri else ""
+
+
 def render_html(cfg, today):
     esc = html.escape
     sections = []
@@ -115,10 +134,9 @@ def render_html(cfg, today):
     quote = attempt("quote", lambda: json.loads(fetch("https://zenquotes.io/api/today")[0])[0])
 
     lead_name, lead_items = sections[0]
-    lead = lead_items.pop(0) if lead_items else {"title": "No news feed answered today", "summary": "", "image": None}
-    img = lead["image"] and data_uri(lead["image"])
+    lead = lead_items.pop(0) if lead_items else {"title": "No news feed answered today", "summary": "", "image": None, "link": ""}
     body = [f"""<header><h1>{esc(cfg['title'])}</h1><div class="date">{today:%A, %B %-d, %Y}</div></header>
-<h2 class="lead">{esc(lead['title'])}</h2>{f'<img src="{img}">' if img else ''}
+{headline(lead, ' class="lead"')}{photo(lead)}
 <p>{esc(clip(lead['summary'], 230))}</p><div class="wx">{esc(wx)}</div>"""]
 
     day = ["<section><h3>Your Day</h3>"]
@@ -138,7 +156,7 @@ def render_html(cfg, today):
 
     for name, items in sections:
         body.append(f"<section><h3>{esc(name)}</h3>" + "".join(
-            f"<article><h2>{esc(i['title'])}</h2><p>{esc(clip(i['summary'], 700))}</p></article>"
+            f"<article>{headline(i)}{photo(i)}<p>{esc(clip(i['summary'], 420))}</p></article>"
             for i in items) + "</section>")
 
     font = base64.b64encode((ROOT / "masthead.ttf").read_bytes()).decode()
@@ -152,6 +170,8 @@ h1 {{ font: 29pt/1.1 mast, serif; margin: 0 }}
 .date {{ font-size: 7pt; letter-spacing: 1px; text-transform: uppercase; border-top: .5px solid #000; padding: 2pt }}
 h2 {{ font-size: 11.5pt; line-height: 1.15; margin: 0 0 3pt }}
 .lead {{ font-size: 16pt; text-align: center }}
+a {{ color: inherit; text-decoration: none }}
+article img {{ height: 1.3in; margin-bottom: 3pt }}
 img {{ width: 100%; height: 1.55in; object-fit: cover }}
 h3 {{ font-size: 17pt; font-style: italic; border-bottom: 2px solid #000; margin: 0 0 6pt }}
 h4 {{ margin: 7pt 0 2pt; border-bottom: .5px solid #000 }}
