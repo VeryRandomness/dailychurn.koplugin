@@ -1,0 +1,35 @@
+"""Run: .venv/bin/python test_build.py"""
+import datetime as dt
+import build
+
+rss = b"""<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item>
+<title>A &amp; B</title><description>short</description>
+<content:encoded>&lt;p&gt;Long &lt;b&gt;body&lt;/b&gt; text&lt;img src="https://x/i.jpg"&gt;&lt;script&gt;bad()&lt;/script&gt;&lt;/p&gt;</content:encoded>
+</item></channel></rss>"""
+assert build.parse_feed(rss) == [{"title": "A & B", "summary": "Long body text", "image": "https://x/i.jpg"}]
+atom = b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>T</title><summary>S</summary></entry></feed>'
+assert build.parse_feed(atom) == [{"title": "T", "summary": "S", "image": None}]
+
+ics = b"""BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:t
+BEGIN:VEVENT
+UID:1
+DTSTART:20261201T090000
+DTEND:20261201T100000
+RRULE:FREQ=WEEKLY;BYDAY=TU
+SUMMARY:Class
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+DTSTART;VALUE=DATE:20261228
+DTEND;VALUE=DATE:20261231
+SUMMARY:Trip
+END:VEVENT
+END:VCALENDAR
+"""
+assert build.events(ics, dt.date(2026, 12, 29), 2, None) == [
+    (dt.date(2026, 12, 29), "", "Trip", ""),
+    (dt.date(2026, 12, 29), "9:00 AM", "Class", ""),
+]
+print("ok")

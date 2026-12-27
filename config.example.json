@@ -1,0 +1,21 @@
+{
+  "title": "The Daily Churn",
+  "token": "change-me",
+  "place": "Denver",
+  "calendar": "",
+  "stories": 5,
+  "sections": {
+    "Top Stories": [
+      "https://feeds.npr.org/1001/rss.xml",
+      "https://feeds.bbci.co.uk/news/rss.xml"
+    ],
+    "Self-Hosting & Tech": [
+      "https://noted.lol/rss/",
+      "https://feeds.arstechnica.com/arstechnica/index"
+    ],
+    "Books": [
+      "https://feeds.npr.org/1032/rss.xml",
+      "https://lithub.com/feed/"
+    ]
+  }
+}

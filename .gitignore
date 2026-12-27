@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+config.json
+public/
+today.html
+build.log

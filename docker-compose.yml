@@ -1,0 +1,10 @@
+services:
+  dailychurn:
+    image: python:3.13-alpine
+    container_name: dailychurn
+    command: python -m http.server 8098 -d /srv
+    user: "1000:1000"
+    read_only: true
+    volumes: ["./public:/srv:ro"]
+    ports: ["8098:8098"]
+    restart: unless-stopped
