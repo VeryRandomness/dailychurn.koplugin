@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build today's Daily Churn PDF into public/<token>/churn-YYYY-MM-DD.pdf."""
-import base64, datetime as dt, email.utils, html, json, re, subprocess, sys, urllib.parse, urllib.request
+import base64, datetime as dt, email.utils, html, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -13,8 +13,15 @@ def fetch(url, limit=5_000_000):
     if not url.startswith(("http://", "https://")):
         raise ValueError("not a web address")
     req = urllib.request.Request(url, headers={"User-Agent": "DailyChurn/1.0"})
-    with urllib.request.urlopen(req, timeout=25) as r:
-        return r.read(limit), r.headers.get_content_type()
+    for last in (False, True):
+        try:
+            with urllib.request.urlopen(req, timeout=25) as r:
+                return r.read(limit), r.headers.get_content_type()
+        except urllib.error.HTTPError as e:
+            # Reddit allows few anonymous requests: wait out its window once
+            if e.code != 429 or last:
+                raise
+            time.sleep(90)
 
 
 def plain(s):
