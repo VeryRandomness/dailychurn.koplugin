@@ -9,9 +9,23 @@
       "https://feeds.npr.org/1001/rss.xml",
       "https://feeds.bbci.co.uk/news/rss.xml"
     ],
-    "Self-Hosting & Tech": [
+    "AI": [
+      "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "https://arstechnica.com/ai/feed/"
+    ],
+    "Arch Linux": [
+      "https://archlinux.org/feeds/news/"
+    ],
+    "Self-Hosting": [
       "https://noted.lol/rss/",
-      "https://feeds.arstechnica.com/arstechnica/index"
+      "https://selfh.st/rss/"
+    ],
+    "Obsidian": [
+      "https://obsidian.md/changelog.xml",
+      "https://forum.obsidian.md/top.rss?period=weekly"
+    ],
+    "Kepano": [
+      "https://stephango.com/feed.xml"
     ],
     "Books": [
       "https://feeds.npr.org/1032/rss.xml",

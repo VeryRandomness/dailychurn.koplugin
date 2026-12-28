@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build today's Daily Churn PDF into public/<token>/churn-YYYY-MM-DD.pdf."""
-import base64, datetime as dt, html, json, re, subprocess, sys, urllib.parse, urllib.request
+import base64, datetime as dt, email.utils, html, json, re, subprocess, sys, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -26,8 +26,18 @@ def clip(s, n):
     return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
 
 
+def published(s):
+    """RSS or Atom timestamp -> 'Dec 27, 2026', or ''."""
+    for parse in (email.utils.parsedate_to_datetime, dt.datetime.fromisoformat):
+        try:
+            return f"{parse(s.strip()):%b %-d, %Y}"
+        except (TypeError, ValueError):
+            pass
+    return ""
+
+
 def parse_feed(data):
-    """RSS 2.0 or Atom -> [{title, summary, image, link}]."""
+    """RSS 2.0 or Atom -> [{title, summary, image, link, date}]."""
     out = []
     for item in ET.fromstring(data).iter():
         if item.tag.split("}")[-1] not in ("item", "entry"):
@@ -45,8 +55,9 @@ def parse_feed(data):
         body = max((f.get(k, "") for k in ("encoded", "content", "description", "summary")), key=len)
         m = re.search(r"""<img[^>]+src=["'](https?://[^"']+)""", body)
         out.append({"title": plain(f.get("title")), "summary": plain(body),
-                    "image": image or (html.unescape(m[1]) if m else None), "link": link})
-    return [i for i in out if i["title"]]
+                    "image": image or (html.unescape(m[1]) if m else None), "link": link,
+                    "date": published(f.get("pubDate") or f.get("published") or f.get("updated") or "")})
+    return [i for i in out if i["title"] and not i["summary"].startswith("Become a paid subscriber")]
 
 
 def data_uri(url):
@@ -156,7 +167,7 @@ def render_html(cfg, today):
 
     for name, items in sections:
         body.append(f"<section><h3>{esc(name)}</h3>" + "".join(
-            f"<article>{headline(i)}{photo(i)}<p>{esc(clip(i['summary'], 420))}</p></article>"
+            f"<article>{headline(i)}<small>{i['date']}</small>{photo(i)}<p>{esc(clip(i['summary'], 420))}</p></article>"
             for i in items) + "</section>")
 
     font = base64.b64encode((ROOT / "masthead.ttf").read_bytes()).decode()
@@ -171,6 +182,7 @@ h1 {{ font: 29pt/1.1 mast, serif; margin: 0 }}
 h2 {{ font-size: 11.5pt; line-height: 1.15; margin: 0 0 3pt }}
 .lead {{ font-size: 16pt; text-align: center }}
 a {{ color: inherit; text-decoration: none }}
+small {{ display: block; font-size: 7pt; margin-bottom: 2pt }}
 article img {{ height: 1.3in; margin-bottom: 3pt }}
 img {{ width: 100%; height: 1.55in; object-fit: cover }}
 h3 {{ font-size: 17pt; font-style: italic; border-bottom: 2px solid #000; margin: 0 0 6pt }}
