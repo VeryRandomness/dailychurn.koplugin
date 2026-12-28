@@ -124,26 +124,12 @@ def fresh(items, seen, today):
     return [i for i in items if seen.get(i["link"] or i["title"], str(today)) == str(today)]
 
 
-def full_text(item):
-    """The whole article as paragraphs, or the feed's summary when the page gives less."""
-    def extract():
-        import trafilatura
-        return trafilatura.extract(fetch(item["link"])[0], include_comments=False, include_tables=False)
-
-    text = (item["link"] and attempt(item["link"], extract)) or ""
-    if len(text) <= len(item["summary"]):
-        text = item["summary"]
-    # shortcut: very long pieces are cut at 20,000 characters; raise if it bites
-    return "".join(f"<p>{html.escape(line)}</p>" for line in clip(text, 20_000).split("\n")
-                   # pages repeat their headline and timestamps in the body
-                   if line.strip() and line.strip() != item["title"] and not re.match(r"(- )?Published", line))
-
-
-def article(item, anchor):
-    esc = html.escape
-    scan = f'<a href="{esc(item["link"])}">Scan this story</a>' if item["link"] else ""
-    return (f'<article id="{anchor}"><h2>{esc(item["title"])}</h2><small>{item["date"]}</small>{photo(item)}'
-            f'{full_text(item)}<nav><a href="#contents">‹ Contents</a>{scan}</nav></article>')
+def headline(item, cls=""):
+    """Only the headline is a link (QR code on the Kobo): tapping elsewhere still turns the page."""
+    title = html.escape(item["title"])
+    if item["link"]:
+        title = f'<a href="{html.escape(item["link"])}">{title}</a>'
+    return f"<h2{cls}>{title}</h2>"
 
 
 def photo(item):
@@ -168,13 +154,8 @@ def render_html(cfg, today, seen):
     sections = [(name, items) for name, items in sections if items]
     lead = sections[0][1][0] if sections else {"title": "No new stories today", "summary": "", "image": None, "link": ""}
     body = [f"""<header><h1>{esc(cfg['title'])}</h1><div class="date">{today:%A, %B %-d, %Y}</div></header>
-<h2 class="lead"><a href="{'#s0-0' if sections else '#contents'}">{esc(lead['title'])}</a></h2>{photo(lead)}
-<p>{esc(clip(lead['summary'], 230))}</p><div class="wx">{esc(wx)}</div>
-<section id="contents"><h3>Inside</h3>"""]
-    for n, (name, items) in enumerate(sections):
-        body.append(f"<h4>{esc(name)}</h4>" + "".join(
-            f'<p class="toc"><a href="#s{n}-{k}">{esc(i["title"])}</a></p>' for k, i in enumerate(items)))
-    body.append("</section>")
+{headline(lead, ' class="lead"')}{photo(lead)}
+<p>{esc(clip(lead['summary'], 230))}</p><div class="wx">{esc(wx)}</div>"""]
 
     day = ["<section><h3>Your Day</h3>"]
     if cfg.get("calendar"):
@@ -191,9 +172,15 @@ def render_html(cfg, today, seen):
         day.append(f"<blockquote>{esc(quote['q'])}<cite>{esc(quote['a'])} · zenquotes.io</cite></blockquote>")
     body.append("".join(day) + "</section>")
 
-    for n, (name, items) in enumerate(sections):
-        body.append(f"<section><h3>{esc(name)}</h3>"
-                    + "".join(article(i, f"s{n}-{k}") for k, i in enumerate(items)) + "</section>")
+    body.append('<div class="news">')
+    for name, items in sections:
+        # the lead is already on the front page
+        rows = "".join(
+            f"<article>{headline(i)}<small>{i['date']}</small>{photo(i)}<p>{esc(clip(i['summary'], 220))}</p></article>"
+            for i in items if i is not lead)
+        if rows:
+            body.append(f"<h3>{esc(name)}</h3>{rows}")
+    body.append("</div>")
 
     font = base64.b64encode((ROOT / "masthead.ttf").read_bytes()).decode()
     # 1072x1448 at 300 dpi: the 6" Kobo Clara
@@ -208,16 +195,16 @@ h2 {{ font-size: 11.5pt; line-height: 1.15; margin: 0 0 3pt }}
 .lead {{ font-size: 16pt; text-align: center }}
 a {{ color: inherit; text-decoration: none }}
 small {{ display: block; font-size: 7pt; margin-bottom: 2pt }}
-article img {{ height: 1.3in; margin-bottom: 3pt }}
+article img {{ height: .9in; margin-bottom: 3pt }}
 img {{ width: 100%; height: 1.55in; object-fit: cover }}
 h3 {{ font-size: 17pt; font-style: italic; border-bottom: 2px solid #000; margin: 0 0 6pt }}
 h4 {{ margin: 7pt 0 2pt; border-bottom: .5px solid #000 }}
 p {{ margin: 0 0 4pt }} .ev {{ margin-bottom: 2pt }}
 section {{ break-before: page }}
-article + article {{ break-before: page }}
 h2, h3, h4, small {{ break-after: avoid }}
-nav {{ display: flex; justify-content: space-between; border-top: .5px solid #888; padding-top: 3pt; font-size: 8pt }}
-.toc {{ margin: 0 0 5pt; break-inside: avoid }}
+.news {{ break-before: page }}
+h3 {{ margin-top: 4pt }}
+article {{ break-inside: avoid; border-bottom: .5px solid #888; margin-bottom: 7pt; padding-bottom: 3pt }}
 .wx {{ border-top: 1.5px solid #000; padding-top: 3pt; font-size: 8pt }}
 blockquote {{ margin: 12pt 8pt; font-style: italic; font-size: 12pt; text-align: center; break-inside: avoid }}
 cite {{ display: block; font-size: 7pt; margin-top: 4pt }}

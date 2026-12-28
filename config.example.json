@@ -3,7 +3,7 @@
   "token": "change-me",
   "place": "Denver",
   "calendar": "",
-  "stories": 5,
+  "stories": 3,
   "sections": {
     "Top Stories": [
       "https://feeds.npr.org/1001/rss.xml",
