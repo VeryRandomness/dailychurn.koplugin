@@ -119,12 +119,31 @@ def attempt(what, fn, default=None):
         return default
 
 
-def headline(item, cls=""):
-    """Only the headline is a link: tapping elsewhere still turns the page."""
-    title = html.escape(item["title"])
-    if item["link"]:
-        title = f'<a href="{html.escape(item["link"])}">{title}</a>'
-    return f"<h2{cls}>{title}</h2>"
+def fresh(items, seen, today):
+    """Drop stories that were in an earlier day's paper; a same-day rebuild keeps them."""
+    return [i for i in items if seen.get(i["link"] or i["title"], str(today)) == str(today)]
+
+
+def full_text(item):
+    """The whole article as paragraphs, or the feed's summary when the page gives less."""
+    def extract():
+        import trafilatura
+        return trafilatura.extract(fetch(item["link"])[0], include_comments=False, include_tables=False)
+
+    text = (item["link"] and attempt(item["link"], extract)) or ""
+    if len(text) <= len(item["summary"]):
+        text = item["summary"]
+    # shortcut: very long pieces are cut at 20,000 characters; raise if it bites
+    return "".join(f"<p>{html.escape(line)}</p>" for line in clip(text, 20_000).split("\n")
+                   # pages repeat their headline and timestamps in the body
+                   if line.strip() and line.strip() != item["title"] and not re.match(r"(- )?Published", line))
+
+
+def article(item, anchor):
+    esc = html.escape
+    scan = f'<a href="{esc(item["link"])}">Scan this story</a>' if item["link"] else ""
+    return (f'<article id="{anchor}"><h2>{esc(item["title"])}</h2><small>{item["date"]}</small>{photo(item)}'
+            f'{full_text(item)}<nav><a href="#contents">‹ Contents</a>{scan}</nav></article>')
 
 
 def photo(item):
@@ -132,23 +151,30 @@ def photo(item):
     return f'<img src="{uri}">' if uri else ""
 
 
-def render_html(cfg, today):
+def render_html(cfg, today, seen):
+    """(page, keys of the stories in it)"""
     esc = html.escape
     sections = []
     for name, feeds in cfg["sections"].items():
         lists = [attempt(u, lambda: parse_feed(fetch(u)[0]), []) for u in feeds]
         # alternate between feeds so one source doesn't fill the section
         items = [l[i] for i in range(cfg["stories"]) for l in lists if i < len(l)]
-        sections.append((name, items[:cfg["stories"]]))
+        sections.append((name, fresh(items[:cfg["stories"]], seen, today)))
 
     wx = attempt("weather", lambda: weather(cfg["place"]), "Weather unavailable")
     quote = attempt("quote", lambda: json.loads(fetch("https://zenquotes.io/api/today")[0])[0])
 
-    lead_name, lead_items = sections[0]
-    lead = lead_items.pop(0) if lead_items else {"title": "No news feed answered today", "summary": "", "image": None, "link": ""}
+    # quiet sections are left out
+    sections = [(name, items) for name, items in sections if items]
+    lead = sections[0][1][0] if sections else {"title": "No new stories today", "summary": "", "image": None, "link": ""}
     body = [f"""<header><h1>{esc(cfg['title'])}</h1><div class="date">{today:%A, %B %-d, %Y}</div></header>
-{headline(lead, ' class="lead"')}{photo(lead)}
-<p>{esc(clip(lead['summary'], 230))}</p><div class="wx">{esc(wx)}</div>"""]
+<h2 class="lead"><a href="{'#s0-0' if sections else '#contents'}">{esc(lead['title'])}</a></h2>{photo(lead)}
+<p>{esc(clip(lead['summary'], 230))}</p><div class="wx">{esc(wx)}</div>
+<section id="contents"><h3>Inside</h3>"""]
+    for n, (name, items) in enumerate(sections):
+        body.append(f"<h4>{esc(name)}</h4>" + "".join(
+            f'<p class="toc"><a href="#s{n}-{k}">{esc(i["title"])}</a></p>' for k, i in enumerate(items)))
+    body.append("</section>")
 
     day = ["<section><h3>Your Day</h3>"]
     if cfg.get("calendar"):
@@ -165,14 +191,13 @@ def render_html(cfg, today):
         day.append(f"<blockquote>{esc(quote['q'])}<cite>{esc(quote['a'])} · zenquotes.io</cite></blockquote>")
     body.append("".join(day) + "</section>")
 
-    for name, items in sections:
-        body.append(f"<section><h3>{esc(name)}</h3>" + "".join(
-            f"<article>{headline(i)}<small>{i['date']}</small>{photo(i)}<p>{esc(clip(i['summary'], 420))}</p></article>"
-            for i in items) + "</section>")
+    for n, (name, items) in enumerate(sections):
+        body.append(f"<section><h3>{esc(name)}</h3>"
+                    + "".join(article(i, f"s{n}-{k}") for k, i in enumerate(items)) + "</section>")
 
     font = base64.b64encode((ROOT / "masthead.ttf").read_bytes()).decode()
     # 1072x1448 at 300 dpi: the 6" Kobo Clara
-    return f"""<!doctype html><meta charset="utf-8"><title>{esc(cfg["title"])} · {today:%A, %b %-d}</title><style>
+    page = f"""<!doctype html><meta charset="utf-8"><title>{esc(cfg["title"])} · {today:%A, %b %-d}</title><style>
 @font-face {{ font-family: mast; src: url(data:font/ttf;base64,{font}) }}
 @page {{ size: 3.57in 4.83in; margin: .17in }}
 body {{ font: 9.5pt/1.3 'Bitstream Charter', 'Liberation Serif', serif; margin: 0 }}
@@ -189,11 +214,15 @@ h3 {{ font-size: 17pt; font-style: italic; border-bottom: 2px solid #000; margin
 h4 {{ margin: 7pt 0 2pt; border-bottom: .5px solid #000 }}
 p {{ margin: 0 0 4pt }} .ev {{ margin-bottom: 2pt }}
 section {{ break-before: page }}
-article {{ break-inside: avoid; border-bottom: .5px solid #888; margin-bottom: 7pt; padding-bottom: 3pt }}
+article + article {{ break-before: page }}
+h2, h3, h4, small {{ break-after: avoid }}
+nav {{ display: flex; justify-content: space-between; border-top: .5px solid #888; padding-top: 3pt; font-size: 8pt }}
+.toc {{ margin: 0 0 5pt; break-inside: avoid }}
 .wx {{ border-top: 1.5px solid #000; padding-top: 3pt; font-size: 8pt }}
 blockquote {{ margin: 12pt 8pt; font-style: italic; font-size: 12pt; text-align: center; break-inside: avoid }}
 cite {{ display: block; font-size: 7pt; margin-top: 4pt }}
 </style>{"".join(body)}"""
+    return page, [i["link"] or i["title"] for _, items in sections for i in items]
 
 
 def main():
@@ -205,9 +234,17 @@ def main():
     for d in (out, out.parent):
         (d / "index.html").touch()
     page, part = ROOT / "today.html", out / "building.part"
-    page.write_text(render_html(cfg, today))
-    subprocess.run(["sh", str(RENDER), str(ROOT / "render.js"), str(page), str(part)], check=True, timeout=180)
+    seen_file = ROOT / "seen.json"
+    seen = json.loads(seen_file.read_text()) if seen_file.exists() else {}
+    text, keys = render_html(cfg, today, seen)
+    page.write_text(text)
+    subprocess.run(["sh", str(RENDER), str(ROOT / "render.js"), str(page), str(part)], check=True, timeout=300)
     part.replace(out / f"churn-{today}.pdf")
+    for key in keys:
+        seen.setdefault(key, str(today))
+    tmp = seen_file.with_suffix(".tmp")
+    tmp.write_text(json.dumps(seen))
+    tmp.replace(seen_file)
     for old in sorted(out.glob("churn-*.pdf"))[:-7]:
         old.unlink()
     print("built", today)

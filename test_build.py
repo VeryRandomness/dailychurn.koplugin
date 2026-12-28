@@ -32,4 +32,7 @@ assert build.events(ics, dt.date(2026, 12, 29), 2, None) == [
     (dt.date(2026, 12, 29), "", "Trip", ""),
     (dt.date(2026, 12, 29), "9:00 AM", "Class", ""),
 ]
+old, new = {"link": "a", "title": ""}, {"link": "", "title": "b"}
+assert build.fresh([old, new], {"a": "2026-12-28"}, dt.date(2026, 12, 29)) == [new]
+assert build.fresh([old, new], {"a": "2026-12-29"}, dt.date(2026, 12, 29)) == [old, new]
 print("ok")

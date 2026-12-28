@@ -4,3 +4,5 @@ config.json
 public/
 today.html
 build.log
+seen.json
+seen.tmp

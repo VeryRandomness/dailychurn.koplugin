@@ -8,6 +8,10 @@ Install with the KOReader App Store plugin, restart, then Tools > Daily Churn > 
 
 For the 6:00 wake-and-fetch, set Network > "Action when Wi-Fi is off" to "turn on".
 
+## The paper
+Full articles with a tappable contents page. "Scan this story" at the end of an article shows a QR
+code. A story appears once: later days skip it (`seen.json`).
+
 ## Server
 Needs Docker, python3, ffmpeg and a Playwright headless Chromium
 (`build.py` calls it through `RENDER`; point that at your own runner).
