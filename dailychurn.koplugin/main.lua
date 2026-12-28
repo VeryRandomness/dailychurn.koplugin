@@ -4,6 +4,7 @@ local DocSettings = require("docsettings")
 local InputDialog = require("ui/widget/inputdialog")
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
+local ReadHistory = require("readhistory")
 local QRMessage = require("ui/widget/qrmessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -18,7 +19,28 @@ local HOUR = 6 -- when the Kobo wakes itself to fetch
 local dir = DataStorage:getDataDir() .. "/dailychurn"
 
 local function todayPath()
-    return dir .. "/churn-" .. os.date("%Y-%m-%d") .. ".pdf"
+    return dir .. "/The Daily Churn " .. os.date("%Y-%m-%d") .. ".pdf"
+end
+
+-- removes earlier editions with their reading data and history entry
+local function removeOld()
+    if not lfs.attributes(todayPath(), "mode") then return end
+    local ui = require("apps/reader/readerui").instance
+    local reading = ui and ui.document and ui.document.file
+    local old = {}
+    for name in lfs.dir(dir) do
+        local path = dir .. "/" .. name
+        -- "churn-" is the name used before 1.2
+        if (name:match("^The Daily Churn .*%.pdf$") or name:match("^churn%-.*%.pdf$"))
+                and path ~= todayPath() and path ~= reading then
+            table.insert(old, path)
+        end
+    end
+    for _, path in ipairs(old) do
+        os.remove(path)
+        DocSettings.updateLocation(path) -- no new location: purges
+        ReadHistory:fileDeleted(path)
+    end
 end
 
 -- "host:port/token", several separated by spaces (e.g. home address, then Tailscale)
@@ -41,7 +63,7 @@ local function fetch()
         socketutil:set_timeout(5, 30)
         local ok, code = pcall(function()
             return socket.skip(1, http.request{
-                url = base .. path:match("[^/]+$"),
+                url = base .. "churn-" .. os.date("%Y-%m-%d") .. ".pdf",
                 sink = ltn12.sink.file(assert(io.open(part, "wb"))),
             })
         end)
@@ -56,13 +78,7 @@ local function fetch()
             settings:saveSetting("zoom_mode", "page")
             settings:saveSetting("kopt_page_scroll", 0)
             settings:flush()
-            -- keep a week
-            local old = {}
-            for name in lfs.dir(dir) do
-                if name:match("^churn%-.*%.pdf$") then table.insert(old, name) end
-            end
-            table.sort(old)
-            for i = 1, #old - 7 do os.remove(dir .. "/" .. old[i]) end
+            removeOld()
             return true
         end
         logger.warn("dailychurn: fetch failed", code)
@@ -128,6 +144,9 @@ local DailyChurn = WidgetContainer:extend{ name = "dailychurn" }
 
 function DailyChurn:init()
     self.ui.menu:registerToMainMenu(self)
+    if self.ui.document and self.ui.document.file == todayPath() then
+        UIManager:scheduleIn(1, removeOld)
+    end
     -- in the paper, tapping a headline goes straight to a QR code for the phone
     local file = self.ui.document and self.ui.document.file
     if file and file:sub(1, #dir + 1) == dir .. "/" and self.ui.link then

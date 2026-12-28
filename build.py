@@ -161,7 +161,7 @@ def render_html(cfg, today):
 
     font = base64.b64encode((ROOT / "masthead.ttf").read_bytes()).decode()
     # 1072x1448 at 300 dpi: the 6" Kobo Clara
-    return f"""<!doctype html><meta charset="utf-8"><style>
+    return f"""<!doctype html><meta charset="utf-8"><title>{esc(cfg["title"])} · {today:%A, %b %-d}</title><style>
 @font-face {{ font-family: mast; src: url(data:font/ttf;base64,{font}) }}
 @page {{ size: 3.57in 4.83in; margin: .17in }}
 body {{ font: 9.5pt/1.3 'Bitstream Charter', 'Liberation Serif', serif; margin: 0 }}
