@@ -61,7 +61,9 @@ def parse_feed(data):
                 image = image or c.get("url")
         body = max((f.get(k, "") for k in ("encoded", "content", "description", "summary")), key=len)
         m = re.search(r"""<img[^>]+src=["'](https?://[^"']+)""", body)
-        out.append({"title": plain(f.get("title")), "summary": plain(body),
+        out.append({"title": plain(f.get("title")),
+                    # Reddit signs every post "submitted by /u/name [link] [comments]"
+                    "summary": re.sub(r"\s*submitted by /u/.*\[comments\]$", "", plain(body)),
                     "image": image or (html.unescape(m[1]) if m else None), "link": link,
                     "date": published(f.get("pubDate") or f.get("published") or f.get("updated") or "")})
     return [i for i in out if i["title"] and not i["summary"].startswith("Become a paid subscriber")]
