@@ -10,6 +10,8 @@ For the 6:00 wake-and-fetch, set Network > "Action when Wi-Fi is off" to "turn o
 
 ## The paper
 
+Reddit often refuses anonymous requests. Run `build.py reddit` from cron a few times a day (for example `17 */3 * * *`); the morning build uses the last copy that got through, for up to 3 days.
+
 To also get each edition by email, set `"email"` in `config.json`. It is sent with `msmtp`, which must already be set up.
 Short highlights. Tap a headline for a QR code to the full article. A story appears once: later
 days skip it (`seen.json`).

@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 RENDER = Path.home() / ".local/share/churn-browser/run.sh"
+CACHE = ROOT / "reddit"
 
 
 def fetch(url, limit=5_000_000):
@@ -67,6 +68,33 @@ def parse_feed(data):
                     "image": image or (html.unescape(m[1]) if m else None), "link": link,
                     "date": published(f.get("pubDate") or f.get("published") or f.get("updated") or "")})
     return [i for i in out if i["title"] and not i["summary"].startswith("Become a paid subscriber")]
+
+
+def cached(url):
+    return CACHE / (re.sub(r"\W+", "_", url) + ".xml")
+
+
+def save_reddit(cfg):
+    """Reddit refuses most anonymous requests: try through the day and keep the last good copy."""
+    CACHE.mkdir(exist_ok=True)
+    urls = [u for feeds in cfg["sections"].values() for u in feeds if "reddit.com/" in u]
+    for n, url in enumerate(urls):
+        if n:
+            time.sleep(90)
+        data = attempt(url, lambda: fetch(url)[0])
+        if data and attempt(url, lambda: parse_feed(data)):
+            tmp = cached(url).with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(cached(url))
+            print("saved", url)
+
+
+def feed(url):
+    """A saved copy up to 3 days old, otherwise the live feed."""
+    p = cached(url)
+    if p.exists() and time.time() - p.stat().st_mtime < 3 * 86400:
+        return p.read_bytes()
+    return fetch(url)[0]
 
 
 def data_uri(url):
@@ -151,7 +179,7 @@ def render_html(cfg, today, seen):
     esc = html.escape
     sections = []
     for name, feeds in cfg["sections"].items():
-        lists = [attempt(u, lambda: parse_feed(fetch(u)[0]), []) for u in feeds]
+        lists = [attempt(u, lambda: parse_feed(feed(u)), []) for u in feeds]
         # alternate between feeds so one source doesn't fill the section
         items = [l[i] for i in range(cfg["stories"]) for l in lists if i < len(l)]
         sections.append((name, fresh(items[:cfg["stories"]], seen, today)))
@@ -231,6 +259,8 @@ def mail(to, pdf):
 
 def main():
     cfg = json.loads((ROOT / "config.json").read_text())
+    if sys.argv[1:] == ["reddit"]:
+        return save_reddit(cfg)
     today = dt.date.today()
     out = ROOT / "public" / cfg["token"]
     out.mkdir(parents=True, exist_ok=True)

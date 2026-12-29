@@ -35,4 +35,13 @@ assert build.events(ics, dt.date(2026, 12, 29), 2, None) == [
 old, new = {"link": "a", "title": ""}, {"link": "", "title": "b"}
 assert build.fresh([old, new], {"a": "2026-12-28"}, dt.date(2026, 12, 29)) == [new]
 assert build.fresh([old, new], {"a": "2026-12-29"}, dt.date(2026, 12, 29)) == [old, new]
+import os, tempfile, pathlib
+with tempfile.TemporaryDirectory() as d:
+    build.CACHE = pathlib.Path(d)
+    build.fetch = lambda url: (rss, "")
+    build.save_reddit({"sections": {"S": ["https://www.reddit.com/r/x/.rss"]}})
+    build.fetch = lambda url: (b"live", "")
+    assert build.feed("https://www.reddit.com/r/x/.rss") == rss
+    os.utime(build.cached("https://www.reddit.com/r/x/.rss"), (0, 0))
+    assert build.feed("https://www.reddit.com/r/x/.rss") == b"live"
 print("ok")
