@@ -9,6 +9,8 @@ Install with the KOReader App Store plugin, restart, then Tools > Daily Churn > 
 For the 6:00 wake-and-fetch, set Network > "Action when Wi-Fi is off" to "turn on".
 
 ## The paper
+
+To also get each edition by email, set `"email"` in `config.json`. It is sent with `msmtp`, which must already be set up.
 Short highlights. Tap a headline for a QR code to the full article. A story appears once: later
 days skip it (`seen.json`).
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build today's Daily Churn PDF into public/<token>/churn-YYYY-MM-DD.pdf."""
-import base64, datetime as dt, email.utils, html, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime as dt, email.message, email.utils, html, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -221,6 +221,14 @@ cite {{ display: block; font-size: 7pt; margin-top: 4pt }}
     return page, [i["link"] or i["title"] for _, items in sections for i in items]
 
 
+def mail(to, pdf):
+    msg = email.message.EmailMessage()
+    msg["To"], msg["Subject"] = to, pdf.stem
+    msg.set_content("Today's paper is attached.")
+    msg.add_attachment(pdf.read_bytes(), maintype="application", subtype="pdf", filename=pdf.name)
+    subprocess.run(["msmtp", "--", to], input=msg.as_bytes(), check=True, timeout=120)
+
+
 def main():
     cfg = json.loads((ROOT / "config.json").read_text())
     today = dt.date.today()
@@ -244,6 +252,9 @@ def main():
     for old in sorted(out.glob("churn-*.pdf"))[:-7]:
         old.unlink()
     print("built", today)
+    if cfg.get("email"):
+        mail(cfg["email"], out / f"churn-{today}.pdf")
+        print("emailed", today)
 
 
 if __name__ == "__main__":
