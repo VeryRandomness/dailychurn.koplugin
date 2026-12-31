@@ -35,6 +35,8 @@ assert build.events(ics, dt.date(2026, 12, 29), 2, None) == [
 old, new = {"link": "a", "title": ""}, {"link": "", "title": "b"}
 assert build.fresh([old, new], {"a": "2026-12-28"}, dt.date(2026, 12, 29)) == [new]
 assert build.fresh([old, new], {"a": "2026-12-29"}, dt.date(2026, 12, 29)) == [old, new]
+post = build.pictures(rss)
+assert post == {"title": "A & B", "link": "https://x/a", "images": ["https://x/i.jpg"]}
 import os, tempfile, pathlib
 with tempfile.TemporaryDirectory() as d:
     build.CACHE = pathlib.Path(d)

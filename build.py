@@ -97,6 +97,14 @@ def feed(url):
     return fetch(url)[0]
 
 
+def pictures(data):
+    """Newest post of a picture feed: its title, link and every image in it."""
+    item = ET.fromstring(data).find("channel/item")
+    body = max((c.text or "" for c in item), key=len)
+    return {"title": plain(item.findtext("title")), "link": item.findtext("link", "").strip(),
+            "images": [html.unescape(u) for u in re.findall(r"""<img\s(?:[^>]*?\s)?src=["'](https?://[^"']+)""", body)]}
+
+
 def data_uri(url):
     try:
         data, kind = fetch(url, 20_000_000)
@@ -219,6 +227,16 @@ def render_html(cfg, today, seen):
             body.append(f"<h3>{esc(name)}</h3>{rows}")
     body.append("</div>")
 
+    keys = [i["link"] or i["title"] for _, items in sections for i in items]
+    if cfg.get("pictures"):
+        post = attempt("pictures", lambda: pictures(fetch(cfg["pictures"])[0]))
+        # each edition is printed once
+        if post and fresh([post], seen, today):
+            imgs = "".join(f'<img src="{u}">' for u in map(data_uri, post["images"]) if u)
+            if imgs:
+                body.append(f'<div class="pics">{headline(post)}{imgs}</div>')
+                keys.append(post["link"] or post["title"])
+
     font = base64.b64encode((ROOT / "masthead.ttf").read_bytes()).decode()
     # 1072x1448 at 300 dpi: the 6" Kobo Clara
     page = f"""<!doctype html><meta charset="utf-8"><title>{esc(cfg["title"])} · {today:%A, %b %-d}</title><style>
@@ -239,14 +257,15 @@ h4 {{ margin: 7pt 0 2pt; border-bottom: .5px solid #000 }}
 p {{ margin: 0 0 4pt }} .ev {{ margin-bottom: 2pt }}
 section {{ break-before: page }}
 h2, h3, h4, small {{ break-after: avoid }}
-.news {{ break-before: page }}
+.news, .pics {{ break-before: page }}
+.pics img {{ height: auto; max-height: 4.3in; object-fit: contain; break-inside: avoid; margin-bottom: 6pt }}
 h3 {{ margin-top: 4pt }}
 article {{ break-inside: avoid; border-bottom: .5px solid #888; margin-bottom: 7pt; padding-bottom: 3pt }}
 .wx {{ border-top: 1.5px solid #000; padding-top: 3pt; font-size: 8pt }}
 blockquote {{ margin: 12pt 8pt; font-style: italic; font-size: 12pt; text-align: center; break-inside: avoid }}
 cite {{ display: block; font-size: 7pt; margin-top: 4pt }}
 </style>{"".join(body)}"""
-    return page, [i["link"] or i["title"] for _, items in sections for i in items]
+    return page, keys
 
 
 def mail(to, pdf):
