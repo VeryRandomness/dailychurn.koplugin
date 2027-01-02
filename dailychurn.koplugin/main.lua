@@ -53,6 +53,27 @@ local function servers()
     return list
 end
 
+-- same as Export highlights > all books in history, without its pop-ups, and finished
+-- before this returns: the alarm turns Wi-Fi off right afterwards
+local function exportHighlights()
+    local ui = require("apps/reader/readerui").instance or require("apps/filemanager/filemanager").instance
+    local exporter = ui and ui.exporter
+    if not exporter then return end
+    if ui.document then ui:saveSettings() end
+    local books = {}
+    for _, book in pairs(exporter.parser:parseHistory()) do
+        if #book > 0 then table.insert(books, book) end
+    end
+    if #books == 0 then return end
+    for name, target in pairs(exporter.targets) do
+        if target.is_remote and target:isEnabled() then
+            target.timestamp = os.time()
+            if not target:export(books) then logger.warn("dailychurn: highlight export failed", name) end
+            target.timestamp = nil
+        end
+    end
+end
+
 local function fetch()
     local path = todayPath()
     if lfs.attributes(path, "mode") then return true end
@@ -79,6 +100,9 @@ local function fetch()
             settings:saveSetting("kopt_page_scroll", 0)
             settings:flush()
             removeOld()
+            -- KOReader internals: a change there must not cost the paper
+            local exported, err = pcall(exportHighlights)
+            if not exported then logger.warn("dailychurn: highlight export failed", err) end
             return true
         end
         logger.warn("dailychurn: fetch failed", code)

@@ -8,6 +8,11 @@ Install with the KOReader App Store plugin, restart, then Tools > Daily Churn > 
 
 For the 6:00 wake-and-fetch, set Network > "Action when Wi-Fi is off" to "turn on".
 
+## Highlights
+
+After each day's paper downloads, the plugin also exports the highlights and notes from every book in
+your history to the online services turned on in KOReader under Export highlights > Choose formats and services.
+
 ## The paper
 
 Set `"pictures"` to the RSS feed of a picture column to print every image from each new post at the end of the paper.
